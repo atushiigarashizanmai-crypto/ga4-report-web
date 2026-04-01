@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+{% block title %}{{ client.client_name }} - 打ち合わせ{% endblock %}
+{% block content %}
+<div x-data="meetingsPage()" x-init="init()">
+  <div class="flex items-center justify-between mb-6">
+    <h1 class="text-xl font-bold text-gray-800">打ち合わせ管理</h1>
+    <button @click="createNew()"
+            class="px-4 py-2 text-sm text-white bg-indigo-600 rounded-md hover:bg-indigo-700">
+      <i class="fas fa-plus mr-1"></i>新規作成
+    </button>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <!-- 左: 一覧 -->
+    <div class="bg-white rounded-lg shadow-sm border p-4">
+      <h2 class="font-semibold text-gray-700 mb-3">一覧</h2>
+      <div class="space-y-2 max-h-[70vh] overflow-y-auto">
+        <template x-for="m in meetings" :key="m.meeting_id">
+          <button @click="selectMeeting(m)"
+                  :class="selected?.meeting_id === m.meeting_id ? 'bg-indigo-50 border-indigo-300' : 'hover:bg-gray-50'"
+                  class="w-full text-left px-3 py-2 rounded border text-sm">
+            <div class="font-medium" x-text="m.meeting_date"></div>
+            <div class="text-xs text-gray-500 truncate" x-text="m.summary || '（概要なし）'"></div>
+          </button>
+        </template>
+        <div x-show="meetings.length === 0" class="text-sm text-gray-400">打ち合わせなし</div>
+      </div>
+    </div>
+
+    <!-- 右: 詳細フォーム -->
+    <div class="lg:col-span-2">
+      <div class="bg-white rounded-lg shadow-sm border p-5" x-show="selected">
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="font-semibold text-gray-700">詳細</h2>
+          <div class="flex space-x-2">
+            <button @click="saveMeeting()" :disabled="saving"
+                    class="px-3 py-1 text-sm bg-indigo-600 text-white rounded hover:bg-indigo-700 disabled:opacity-50">保存</button>
+            <button @click="deleteMeeting()" x-show="!isNew"
+                    class="px-3 py-1 text-sm bg-red-50 text-red-600 rounded hover:bg-red-100">削除</button>
+          </div>
+        </div>
+        <div x-show="msg" class="rounded p-2 mb-3 text-sm"
+             :class="msgT === 'success' ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'"
+             x-text="msg"></div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-sm font-medium text-gray-600 mb-1">日付</label>
+            <input x-model="selected.meeting_date" type="date" class="w-full px-3 py-2 border rounded-md text-sm">
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-gray-600 mb-1">重点テーマ</label>
+            <select x-model="selected.priority_theme" class="w-full px-3 py-2 border rounded-md text-sm">
+              <option value="">なし</option>
+              <option>SEO</option><option>CV</option><option>採用</option>
+              <option>導線</option><option>コンテンツ</option><option>デザイン</option><option>モバイル</option>
+            </select>
+          </div>
+          <div class="md:col-span-2">
+            <label class="block text-sm font-medium text-gray-600 mb-1">概要</label>
+            <input x-model="selected.summary" type="text" class="w-full px-3 py-2 border rounded-md text-sm">
+          </div>
+          <div class="md:col-span-2">
+            <label class="block text-sm font-medium text-gray-600 mb-1">仮説</label>
+            <textarea x-model="selected.hypothesis" rows="2" class="w-full px-3 py-2 border rounded-md text-sm"></textarea>
+          </div>
+          <div class="md:col-span-2">
+            <label class="block text-sm font-medium text-gray-600 mb-1">決定事項</label>
+            <textarea x-model="selected.decision_summary" rows="2" class="w-full px-3 py-2 border rounded-md text-sm"></textarea>
+          </div>
+          <div class="md:col-span-2">
+            <label class="block text-sm font-medium text-gray-600 mb-1">次回確認点</label>
+            <textarea x-model="selected.next_check_point" rows="2" class="w-full px-3 py-2 border rounded-md text-sm"></textarea>
+          </div>
+          <div class="md:col-span-2">
+            <label class="block text-sm font-medium text-gray-600 mb-1">メモ</label>
+            <textarea x-model="selected.notes" rows="3" class="w-full px-3 py-2 border rounded-md text-sm"></textarea>
+          </div>
+        </div>
+      </div>
+      <div class="bg-white rounded-lg shadow-sm border p-12 text-center" x-show="!selected">
+        <p class="text-gray-400">左の一覧から選択するか、新規作成してください</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+function meetingsPage() {
+  const clientId = '{{ client.client_id }}';
+  return {
+    meetings: [], selected: null, isNew: false,
+    saving: false, msg: '', msgT: 'success',
+
+    async init() {
+      const resp = await fetch(`/api/clients/${clientId}/meetings`);
+      if (resp.ok) this.meetings = await resp.json();
+    },
+    selectMeeting(m) { this.selected = {...m}; this.isNew = false; this.msg = ''; },
+    createNew() {
+      const today = new Date().toISOString().split('T')[0];
+      this.selected = { meeting_date: today, summary: '', notes: '', hypothesis: '',
+        decision_summary: '', next_check_point: '', priority_theme: '' };
+      this.isNew = true; this.msg = '';
+    },
+    async saveMeeting() {
+      this.saving = true; this.msg = '';
+      const url = this.isNew
+        ? `/api/clients/${clientId}/meetings`
+        : `/api/clients/${clientId}/meetings/${this.selected.meeting_id}`;
+      const method = this.isNew ? 'POST' : 'PUT';
+      try {
+        const resp = await fetch(url, { method, headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify(this.selected) });
+        if (resp.ok) {
+          this.msg = '保存しました'; this.msgT = 'success'; this.isNew = false;
+          await this.init();
+          const data = await resp.json();
+          this.selected = data;
+        } else { const d = await resp.json(); this.msg = d.error; this.msgT = 'error'; }
+      } catch(e) { this.msg = '通信エラー'; this.msgT = 'error'; }
+      this.saving = false;
+    },
+    async deleteMeeting() {
+      if (!confirm('この打ち合わせを削除しますか？')) return;
+      await fetch(`/api/clients/${clientId}/meetings/${this.selected.meeting_id}`, { method: 'DELETE' });
+      this.selected = null; await this.init();
+    }
+  };
+}
+</script>
+{% endblock %}

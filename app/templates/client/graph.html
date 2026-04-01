@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}{{ client.client_name }} - グラフ{% endblock %}
+{% block content %}
+<div x-data="graphPage()" x-init="init()">
+  <div class="flex items-center justify-between mb-6">
+    <h1 class="text-xl font-bold text-gray-800">推移グラフ</h1>
+    <div class="flex items-center space-x-3">
+      <select x-model="metric" @change="loadGraph()"
+              class="px-3 py-2 border rounded-md text-sm">
+        <option value="sessions">セッション</option>
+        <option value="pageviews">表示回数</option>
+        <option value="cv_count">CV数</option>
+        <option value="cv_rate">CV率</option>
+        <option value="pages_per_session">PV/セッション</option>
+        <option value="bounce_rate">直帰率</option>
+        <option value="avg_session_duration_sec">平均セッション時間</option>
+      </select>
+      <select x-model="period" @change="loadGraph()"
+              class="px-3 py-2 border rounded-md text-sm">
+        <option value="6">直近6か月</option>
+        <option value="12">直近12か月</option>
+        <option value="all">全期間</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="bg-white rounded-lg shadow-sm border p-5 mb-6">
+    <canvas id="trendChart" height="100"></canvas>
+  </div>
+
+  <div class="bg-white rounded-lg shadow-sm border p-5">
+    <h2 class="font-semibold text-gray-700 mb-3">月別一覧</h2>
+    <table class="w-full text-sm">
+      <thead><tr class="text-left text-gray-500 border-b">
+        <th class="py-2">年月</th><th class="py-2">値</th><th class="py-2">前回差</th>
+      </tr></thead>
+      <tbody>
+        <template x-for="d in graphData" :key="d.year_month">
+          <tr class="border-b border-gray-100">
+            <td class="py-2" x-text="d.year_month"></td>
+            <td class="py-2 font-mono" x-text="d.value != null ? d.value.toLocaleString() : '-'"></td>
+            <td class="py-2 font-mono" :class="d.diff > 0 ? 'text-green-600' : d.diff < 0 ? 'text-red-600' : ''"
+                x-text="d.diff != null ? (d.diff > 0 ? '+' : '') + d.diff.toLocaleString() : '-'"></td>
+          </tr>
+        </template>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+function graphPage() {
+  const clientId = '{{ client.client_id }}';
+  let chartInstance = null;
+
+  return {
+    metric: 'sessions',
+    period: '12',
+    graphData: [],
+    metricLabel: '',
+
+    async init() { await this.loadGraph(); },
+
+    async loadGraph() {
+      const resp = await fetch(`/api/clients/${clientId}/graph?metric=${this.metric}&period=${this.period}`);
+      if (!resp.ok) return;
+      const result = await resp.json();
+      this.graphData = result.data;
+      this.metricLabel = result.label;
+
+      if (chartInstance) chartInstance.destroy();
+      const ctx = document.getElementById('trendChart').getContext('2d');
+      chartInstance = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: this.graphData.map(d => d.year_month),
+          datasets: [{
+            label: this.metricLabel,
+            data: this.graphData.map(d => d.value),
+            borderColor: '#6366f1', backgroundColor: 'rgba(99,102,241,0.1)',
+            fill: true, tension: 0.3, pointRadius: 4,
+          }]
+        },
+        options: {
+          responsive: true,
+          plugins: { legend: { display: false } },
+          scales: { y: { beginAtZero: false } }
+        }
+      });
+    }
+  };
+}
+</script>
+{% endblock %}

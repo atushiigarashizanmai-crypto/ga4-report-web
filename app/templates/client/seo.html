@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+{% block title %}{{ client.client_name }} - SEO{% endblock %}
+{% block content %}
+<div x-data="seoPage()" x-init="init()">
+  <div class="flex items-center justify-between mb-6">
+    <h1 class="text-xl font-bold text-gray-800">Search Console データ</h1>
+    <div class="flex items-center space-x-2">
+      <button @click="prevMonth()" class="px-3 py-1 text-sm border rounded hover:bg-gray-50">&lt;</button>
+      <input x-model="yearMonth" type="month" class="px-3 py-2 border rounded-md text-sm" @change="loadData()">
+      <button @click="nextMonth()" class="px-3 py-1 text-sm border rounded hover:bg-gray-50">&gt;</button>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+    <!-- クエリCSV取込 -->
+    <div class="bg-white rounded-lg shadow-sm border p-5">
+      <h2 class="font-semibold text-gray-700 mb-3">クエリ別CSV取込</h2>
+      <input type="file" accept=".csv" @change="queryFile = $event.target.files[0]"
+             class="text-sm mb-2">
+      <button @click="importCsv('query')" :disabled="!queryFile || importing"
+              class="px-4 py-2 text-sm text-white bg-indigo-600 rounded hover:bg-indigo-700 disabled:opacity-50">取込</button>
+    </div>
+    <!-- ページCSV取込 -->
+    <div class="bg-white rounded-lg shadow-sm border p-5">
+      <h2 class="font-semibold text-gray-700 mb-3">ページ別CSV取込</h2>
+      <input type="file" accept=".csv" @change="pageFile = $event.target.files[0]"
+             class="text-sm mb-2">
+      <button @click="importCsv('page')" :disabled="!pageFile || importing"
+              class="px-4 py-2 text-sm text-white bg-indigo-600 rounded hover:bg-indigo-700 disabled:opacity-50">取込</button>
+    </div>
+  </div>
+
+  <div x-show="message" class="rounded-md p-3 mb-4 text-sm"
+       :class="msgType === 'success' ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'"
+       x-text="message"></div>
+
+  <!-- クエリデータ -->
+  <div class="bg-white rounded-lg shadow-sm border p-5 mb-6" x-show="queries.length">
+    <h2 class="font-semibold text-gray-700 mb-3">クエリ一覧 (<span x-text="queries.length"></span>件)</h2>
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead><tr class="text-left text-gray-500 border-b">
+          <th class="py-2">クエリ</th><th class="py-2">クリック</th><th class="py-2">表示回数</th><th class="py-2">CTR</th><th class="py-2">掲載順位</th>
+        </tr></thead>
+        <tbody>
+          <template x-for="q in queries" :key="q.query">
+            <tr class="border-b border-gray-100">
+              <td class="py-1" x-text="q.query"></td>
+              <td class="py-1 font-mono" x-text="q.clicks"></td>
+              <td class="py-1 font-mono" x-text="q.impressions"></td>
+              <td class="py-1 font-mono" x-text="q.ctr != null ? q.ctr.toFixed(1) + '%' : '-'"></td>
+              <td class="py-1 font-mono" x-text="q.position != null ? q.position.toFixed(1) : '-'"></td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ページデータ -->
+  <div class="bg-white rounded-lg shadow-sm border p-5" x-show="pages.length">
+    <h2 class="font-semibold text-gray-700 mb-3">ページ一覧 (<span x-text="pages.length"></span>件)</h2>
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead><tr class="text-left text-gray-500 border-b">
+          <th class="py-2">ページ</th><th class="py-2">クリック</th><th class="py-2">表示回数</th><th class="py-2">CTR</th><th class="py-2">掲載順位</th>
+        </tr></thead>
+        <tbody>
+          <template x-for="p in pages" :key="p.page">
+            <tr class="border-b border-gray-100">
+              <td class="py-1 text-xs truncate max-w-xs" x-text="p.page"></td>
+              <td class="py-1 font-mono" x-text="p.clicks"></td>
+              <td class="py-1 font-mono" x-text="p.impressions"></td>
+              <td class="py-1 font-mono" x-text="p.ctr != null ? p.ctr.toFixed(1) + '%' : '-'"></td>
+              <td class="py-1 font-mono" x-text="p.position != null ? p.position.toFixed(1) : '-'"></td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+function seoPage() {
+  const clientId = '{{ client.client_id }}';
+  const now = new Date();
+  return {
+    yearMonth: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`,
+    queryFile: null, pageFile: null,
+    queries: [], pages: [],
+    importing: false, message: '', msgType: 'success',
+
+    async init() { await this.loadData(); },
+    prevMonth() {
+      const [y,m] = this.yearMonth.split('-').map(Number);
+      const d = new Date(y, m-2, 1);
+      this.yearMonth = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+      this.loadData();
+    },
+    nextMonth() {
+      const [y,m] = this.yearMonth.split('-').map(Number);
+      const d = new Date(y, m, 1);
+      this.yearMonth = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+      this.loadData();
+    },
+    async loadData() {
+      const resp = await fetch(`/api/clients/${clientId}/seo/${this.yearMonth}`);
+      if (resp.ok) {
+        const data = await resp.json();
+        this.queries = data.queries || [];
+        this.pages = data.pages || [];
+      }
+    },
+    async importCsv(type) {
+      this.importing = true; this.message = '';
+      const fd = new FormData();
+      fd.append('csv', type === 'query' ? this.queryFile : this.pageFile);
+      const endpoint = type === 'query' ? 'import-query' : 'import-page';
+      try {
+        const resp = await fetch(`/api/clients/${clientId}/seo/${this.yearMonth}/${endpoint}`, {
+          method: 'POST', body: fd
+        });
+        const data = await resp.json();
+        if (resp.ok) {
+          this.message = `${data.imported}件取り込みました`;
+          this.msgType = 'success';
+          await this.loadData();
+        } else {
+          this.message = data.error; this.msgType = 'error';
+        }
+      } catch(e) { this.message = '通信エラー'; this.msgType = 'error'; }
+      this.importing = false;
+    }
+  };
+}
+</script>
+{% endblock %}

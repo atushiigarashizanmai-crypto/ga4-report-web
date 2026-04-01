@@ -1,0 +1,309 @@
+{% extends "base.html" %}
+{% block title %}{{ client.client_name }} - 月次レポート{% endblock %}
+{% block content %}
+<div x-data="monthlyPage()" x-init="init()">
+  <div class="flex items-center justify-between mb-6">
+    <h1 class="text-xl font-bold text-gray-800">月次レポート</h1>
+    <div class="flex items-center space-x-2">
+      <button @click="prevMonth()" class="px-3 py-1 text-sm border rounded hover:bg-gray-50">&lt; 前月</button>
+      <input x-model="yearMonth" type="month"
+             class="px-3 py-2 border rounded-md text-sm" @change="loadData()">
+      <button @click="nextMonth()" class="px-3 py-1 text-sm border rounded hover:bg-gray-50">翌月 &gt;</button>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <!-- 左: PDF取込・メトリクス -->
+    <div class="lg:col-span-2 space-y-6">
+      <!-- PDF アップロード -->
+      <div class="bg-white rounded-lg shadow-sm border p-5">
+        <h2 class="font-semibold text-gray-700 mb-3">PDF取込</h2>
+        <div class="border-2 border-dashed border-gray-300 rounded-lg p-6 text-center"
+             @dragover.prevent="dragOver=true" @dragleave="dragOver=false"
+             @drop.prevent="handleDrop($event)"
+             :class="dragOver ? 'border-indigo-400 bg-indigo-50' : ''">
+          <i class="fas fa-cloud-upload-alt text-3xl text-gray-400 mb-2"></i>
+          <p class="text-sm text-gray-500 mb-2">GA4レポートPDFをドラッグ&ドロップ</p>
+          <label class="inline-block cursor-pointer bg-white border border-gray-300 px-4 py-2 rounded text-sm hover:bg-gray-50">
+            ファイルを選択
+            <input type="file" accept=".pdf" class="hidden" @change="handleFile($event)">
+          </label>
+          <p x-show="fileName" class="mt-2 text-sm text-indigo-600" x-text="fileName"></p>
+        </div>
+        <div class="mt-3 flex items-center space-x-4">
+          <label class="flex items-center space-x-2 text-sm">
+            <input type="checkbox" x-model="options.noOpenai" class="rounded">
+            <span>OpenAIを使わない</span>
+          </label>
+          <label class="flex items-center space-x-2 text-sm">
+            <input type="checkbox" x-model="options.pageAudit" class="rounded">
+            <span>ページ診断を実行</span>
+          </label>
+        </div>
+        <div class="mt-3 flex space-x-2">
+          <button @click="extractPdf()" :disabled="!selectedFile || extracting"
+                  class="px-4 py-2 text-sm text-white bg-indigo-600 rounded hover:bg-indigo-700 disabled:opacity-50">
+            <span x-show="!extracting">抽出</span>
+            <span x-show="extracting"><i class="fas fa-spinner fa-spin mr-1"></i>抽出中...</span>
+          </button>
+          <button @click="importData()" :disabled="!extractedData || importing"
+                  class="px-4 py-2 text-sm text-white bg-green-600 rounded hover:bg-green-700 disabled:opacity-50">
+            <span x-show="!importing">DB保存</span>
+            <span x-show="importing"><i class="fas fa-spinner fa-spin mr-1"></i>保存中...</span>
+          </button>
+          <button @click="generateReport()" :disabled="!hasData || generating"
+                  class="px-4 py-2 text-sm text-white bg-purple-600 rounded hover:bg-purple-700 disabled:opacity-50">
+            <span x-show="!generating">レポート生成</span>
+            <span x-show="generating"><i class="fas fa-spinner fa-spin mr-1"></i>生成中...</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- メトリクス表示 -->
+      <div class="bg-white rounded-lg shadow-sm border p-5" x-show="hasData">
+        <h2 class="font-semibold text-gray-700 mb-3">月次データ</h2>
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <template x-for="[label, key] in metricDefs" :key="key">
+            <div class="bg-gray-50 rounded-lg p-3">
+              <p class="text-xs text-gray-500" x-text="label"></p>
+              <p class="text-lg font-bold text-gray-800" x-text="formatMetric(key, metrics[key])"></p>
+            </div>
+          </template>
+        </div>
+
+        <!-- 上位ページ -->
+        <div x-show="topPages.length" class="mt-4">
+          <h3 class="text-sm font-medium text-gray-600 mb-2">上位ページ</h3>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+              <thead><tr class="text-left text-gray-500 border-b">
+                <th class="py-1">ページ</th><th class="py-1">指標</th><th class="py-1">値</th>
+              </tr></thead>
+              <tbody>
+                <template x-for="p in topPages" :key="p.page_path">
+                  <tr class="border-b border-gray-100">
+                    <td class="py-1 text-xs" x-text="p.page_title || p.page_path"></td>
+                    <td class="py-1 text-xs text-gray-500" x-text="p.metric_name"></td>
+                    <td class="py-1 text-xs font-mono" x-text="p.metric_value"></td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- レポートプレビュー -->
+      <div class="bg-white rounded-lg shadow-sm border p-5" x-show="reportMarkdown">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="font-semibold text-gray-700">生成レポート</h2>
+          <a :href="`/api/clients/{{ client.client_id }}/monthly/${yearMonth}/report/download`"
+             class="text-sm text-indigo-600 hover:underline" x-show="reportMarkdown">
+            <i class="fas fa-download mr-1"></i>ダウンロード
+          </a>
+        </div>
+        <div class="prose prose-sm max-w-none bg-gray-50 rounded p-4 overflow-auto max-h-96"
+             x-html="renderMarkdown(reportMarkdown)"></div>
+      </div>
+    </div>
+
+    <!-- 右: レポート一覧 -->
+    <div>
+      <div class="bg-white rounded-lg shadow-sm border p-5">
+        <h2 class="font-semibold text-gray-700 mb-3">レポート履歴</h2>
+        <div x-show="reportList.length === 0" class="text-sm text-gray-400">データなし</div>
+        <div class="space-y-2">
+          <template x-for="r in reportList" :key="r.year_month">
+            <button @click="yearMonth = r.year_month; loadData()"
+                    :class="yearMonth === r.year_month ? 'bg-indigo-50 border-indigo-300' : 'hover:bg-gray-50'"
+                    class="w-full text-left px-3 py-2 rounded border text-sm">
+              <span class="font-medium" x-text="r.year_month"></span>
+              <span class="text-gray-500 ml-2" x-text="r.sessions ? `${r.sessions.toLocaleString()} セッション` : ''"></span>
+            </button>
+          </template>
+        </div>
+      </div>
+
+      <!-- ステータス表示 -->
+      <div class="bg-white rounded-lg shadow-sm border p-5 mt-4" x-show="statusMessage">
+        <h2 class="font-semibold text-gray-700 mb-2">ステータス</h2>
+        <p class="text-sm" :class="statusType === 'error' ? 'text-red-600' : 'text-green-600'"
+           x-text="statusMessage"></p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<script>
+function monthlyPage() {
+  const clientId = '{{ client.client_id }}';
+  const now = new Date();
+  const defaultYM = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+
+  return {
+    yearMonth: defaultYM,
+    dragOver: false,
+    selectedFile: null,
+    fileName: '',
+    extractedData: null,
+    metrics: {},
+    topPages: [],
+    hasData: false,
+    reportList: [],
+    reportMarkdown: '',
+    extracting: false, importing: false, generating: false,
+    statusMessage: '', statusType: 'success',
+    options: { noOpenai: false, pageAudit: false },
+    metricDefs: [
+      ['セッション', 'sessions'], ['PV', 'pageviews'],
+      ['PV/セッション', 'pages_per_session'], ['平均時間(秒)', 'avg_session_duration_sec'],
+      ['直帰率', 'bounce_rate'], ['CV数', 'cv_count'], ['CV率', 'cv_rate'],
+    ],
+
+    async init() {
+      await this.loadReportList();
+      await this.loadData();
+    },
+
+    prevMonth() {
+      const [y, m] = this.yearMonth.split('-').map(Number);
+      const d = new Date(y, m - 2, 1);
+      this.yearMonth = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      this.loadData();
+    },
+    nextMonth() {
+      const [y, m] = this.yearMonth.split('-').map(Number);
+      const d = new Date(y, m, 1);
+      this.yearMonth = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      this.loadData();
+    },
+
+    async loadReportList() {
+      const resp = await fetch(`/api/clients/${clientId}/monthly`);
+      if (resp.ok) this.reportList = await resp.json();
+    },
+
+    async loadData() {
+      this.reportMarkdown = '';
+      const resp = await fetch(`/api/clients/${clientId}/monthly/${this.yearMonth}`);
+      if (resp.ok) {
+        const data = await resp.json();
+        this.metrics = data;
+        this.topPages = data.top_pages || [];
+        this.hasData = true;
+        // レポートも読み込み
+        const rResp = await fetch(`/api/clients/${clientId}/monthly/${this.yearMonth}/report`);
+        if (rResp.ok) {
+          const rd = await rResp.json();
+          this.reportMarkdown = rd.markdown;
+        }
+      } else {
+        this.metrics = {};
+        this.topPages = [];
+        this.hasData = false;
+      }
+    },
+
+    handleFile(e) {
+      this.selectedFile = e.target.files[0];
+      this.fileName = this.selectedFile?.name || '';
+    },
+    handleDrop(e) {
+      this.dragOver = false;
+      this.selectedFile = e.dataTransfer.files[0];
+      this.fileName = this.selectedFile?.name || '';
+    },
+
+    async extractPdf() {
+      this.extracting = true;
+      this.statusMessage = '';
+      const fd = new FormData();
+      fd.append('pdf', this.selectedFile);
+      try {
+        const resp = await fetch(`/api/clients/${clientId}/monthly/${this.yearMonth}/extract`, {
+          method: 'POST', body: fd
+        });
+        const data = await resp.json();
+        if (resp.ok) {
+          this.extractedData = data;
+          this.metrics = data.metrics || {};
+          this.topPages = data.top_pages || [];
+          this.statusMessage = 'PDF抽出が完了しました';
+          this.statusType = 'success';
+        } else {
+          this.statusMessage = data.error || '抽出に失敗しました';
+          this.statusType = 'error';
+        }
+      } catch (e) {
+        this.statusMessage = '通信エラー';
+        this.statusType = 'error';
+      }
+      this.extracting = false;
+    },
+
+    async importData() {
+      this.importing = true;
+      try {
+        const resp = await fetch(`/api/clients/${clientId}/monthly/${this.yearMonth}/import`, {
+          method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify(this.extractedData)
+        });
+        const data = await resp.json();
+        if (resp.ok) {
+          this.hasData = true;
+          this.statusMessage = 'DB保存完了';
+          this.statusType = 'success';
+          await this.loadReportList();
+        } else {
+          this.statusMessage = data.error;
+          this.statusType = 'error';
+        }
+      } catch (e) {
+        this.statusMessage = '通信エラー';
+        this.statusType = 'error';
+      }
+      this.importing = false;
+    },
+
+    async generateReport() {
+      this.generating = true;
+      this.statusMessage = 'レポート生成中...（AIの処理に1分ほどかかる場合があります）';
+      this.statusType = 'success';
+      try {
+        const resp = await fetch(`/api/clients/${clientId}/monthly/${this.yearMonth}/generate`, {
+          method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({ no_openai: this.options.noOpenai })
+        });
+        const data = await resp.json();
+        if (resp.ok) {
+          this.reportMarkdown = data.markdown || '';
+          this.statusMessage = 'レポート生成完了';
+          this.statusType = 'success';
+        } else {
+          this.statusMessage = data.error;
+          this.statusType = 'error';
+        }
+      } catch (e) {
+        this.statusMessage = '通信エラー';
+        this.statusType = 'error';
+      }
+      this.generating = false;
+    },
+
+    formatMetric(key, val) {
+      if (val == null) return '-';
+      if (key === 'cv_rate' || key === 'bounce_rate') return `${val}%`;
+      if (key === 'pages_per_session') return val.toFixed(2);
+      if (Number.isInteger(val)) return val.toLocaleString();
+      return val;
+    },
+
+    renderMarkdown(md) {
+      if (!md) return '';
+      try { return marked.parse(md); } catch(e) { return md; }
+    }
+  };
+}
+</script>
+{% endblock %}

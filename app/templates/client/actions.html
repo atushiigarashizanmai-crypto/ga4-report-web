@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% block title %}{{ client.client_name }} - 施策{% endblock %}
+{% block content %}
+<div x-data="actionsPage()" x-init="init()">
+  <div class="flex items-center justify-between mb-6">
+    <h1 class="text-xl font-bold text-gray-800">施策管理</h1>
+    <div class="flex items-center space-x-3">
+      <select x-model="statusFilter" @change="loadActions()" class="px-3 py-2 border rounded-md text-sm">
+        <option value="">全ステータス</option>
+        <option>未着手</option><option>進行中</option><option>完了</option>
+        <option>保留</option><option>中止</option>
+      </select>
+      <button @click="createNew()" class="px-4 py-2 text-sm text-white bg-indigo-600 rounded-md hover:bg-indigo-700">
+        <i class="fas fa-plus mr-1"></i>新規
+      </button>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <!-- 一覧 -->
+    <div class="bg-white rounded-lg shadow-sm border p-4">
+      <div class="space-y-2 max-h-[70vh] overflow-y-auto">
+        <template x-for="a in actions" :key="a.action_id">
+          <button @click="selectAction(a)"
+                  :class="sel?.action_id === a.action_id ? 'bg-indigo-50 border-indigo-300' : 'hover:bg-gray-50'"
+                  class="w-full text-left px-3 py-2 rounded border text-sm">
+            <div class="flex justify-between">
+              <span class="font-medium truncate" x-text="a.title"></span>
+              <span class="text-xs px-1 rounded"
+                    :class="{'bg-gray-100': a.status==='未着手', 'bg-blue-100 text-blue-700': a.status==='進行中',
+                             'bg-green-100 text-green-700': a.status==='完了', 'bg-yellow-100': a.status==='保留'}"
+                    x-text="a.status"></span>
+            </div>
+            <div class="text-xs text-gray-500" x-text="a.action_date + (a.action_type ? ' / ' + a.action_type : '')"></div>
+          </button>
+        </template>
+        <div x-show="actions.length === 0" class="text-sm text-gray-400">施策なし</div>
+      </div>
+    </div>
+
+    <!-- 詳細 -->
+    <div class="lg:col-span-2">
+      <div class="bg-white rounded-lg shadow-sm border p-5" x-show="sel">
+        <div class="flex justify-between mb-4">
+          <h2 class="font-semibold text-gray-700">施策詳細</h2>
+          <div class="flex space-x-2">
+            <button @click="saveAction()" :disabled="saving"
+                    class="px-3 py-1 text-sm bg-indigo-600 text-white rounded hover:bg-indigo-700 disabled:opacity-50">保存</button>
+            <button @click="deleteAction()" x-show="!isNew"
+                    class="px-3 py-1 text-sm bg-red-50 text-red-600 rounded hover:bg-red-100">削除</button>
+          </div>
+        </div>
+        <div x-show="msg" class="rounded p-2 mb-3 text-sm"
+             :class="msgT==='success'?'bg-green-50 text-green-700':'bg-red-50 text-red-700'" x-text="msg"></div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div><label class="block text-sm font-medium text-gray-600 mb-1">タイトル</label>
+            <input x-model="sel.title" class="w-full px-3 py-2 border rounded-md text-sm"></div>
+          <div><label class="block text-sm font-medium text-gray-600 mb-1">種別</label>
+            <select x-model="sel.action_type" class="w-full px-3 py-2 border rounded-md text-sm">
+              <option value="">選択</option>
+              <template x-for="t in typeOptions"><option :value="t" x-text="t"></option></template>
+            </select></div>
+          <div><label class="block text-sm font-medium text-gray-600 mb-1">実施日</label>
+            <input x-model="sel.action_date" type="date" class="w-full px-3 py-2 border rounded-md text-sm"></div>
+          <div><label class="block text-sm font-medium text-gray-600 mb-1">ステータス</label>
+            <select x-model="sel.status" class="w-full px-3 py-2 border rounded-md text-sm">
+              <option>未着手</option><option>進行中</option><option>完了</option><option>保留</option><option>中止</option>
+            </select></div>
+          <div class="md:col-span-2"><label class="block text-sm font-medium text-gray-600 mb-1">詳細</label>
+            <textarea x-model="sel.detail" rows="3" class="w-full px-3 py-2 border rounded-md text-sm"></textarea></div>
+          <div><label class="block text-sm font-medium text-gray-600 mb-1">対象ページ</label>
+            <textarea x-model="sel.target_pages" rows="2" class="w-full px-3 py-2 border rounded-md text-sm"></textarea></div>
+          <div><label class="block text-sm font-medium text-gray-600 mb-1">目的</label>
+            <textarea x-model="sel.purpose" rows="2" class="w-full px-3 py-2 border rounded-md text-sm"></textarea></div>
+          <div><label class="block text-sm font-medium text-gray-600 mb-1">完了日</label>
+            <input x-model="sel.implemented_date" type="date" class="w-full px-3 py-2 border rounded-md text-sm"></div>
+          <div><label class="block text-sm font-medium text-gray-600 mb-1">期待KPI</label>
+            <input x-model="sel.expected_kpis" class="w-full px-3 py-2 border rounded-md text-sm"></div>
+          <div class="md:col-span-2"><label class="block text-sm font-medium text-gray-600 mb-1">メモ</label>
+            <textarea x-model="sel.memo" rows="2" class="w-full px-3 py-2 border rounded-md text-sm"></textarea></div>
+        </div>
+      </div>
+      <div class="bg-white rounded-lg shadow-sm border p-12 text-center" x-show="!sel">
+        <p class="text-gray-400">左の一覧から選択するか、新規作成してください</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+function actionsPage() {
+  const clientId = '{{ client.client_id }}';
+  return {
+    actions: [], sel: null, isNew: false, statusFilter: '',
+    saving: false, msg: '', msgT: 'success',
+    typeOptions: ['SEO内部改善','CTA改善','導線改善','コンテンツ追加','コンテンツ修正',
+                  'デザイン改善','採用改善','フォーム改善','表示速度改善','計測改善','その他'],
+
+    async init() { await this.loadActions(); },
+    async loadActions() {
+      let url = `/api/clients/${clientId}/actions`;
+      if (this.statusFilter) url += `?status=${this.statusFilter}`;
+      const resp = await fetch(url);
+      if (resp.ok) this.actions = await resp.json();
+    },
+    selectAction(a) { this.sel = {...a}; this.isNew = false; this.msg = ''; },
+    createNew() {
+      const today = new Date().toISOString().split('T')[0];
+      this.sel = { action_date: today, title: '', status: '未着手', action_type: '',
+        detail: '', target_pages: '', purpose: '', expected_kpis: '', memo: '' };
+      this.isNew = true; this.msg = '';
+    },
+    async saveAction() {
+      this.saving = true; this.msg = '';
+      const url = this.isNew
+        ? `/api/clients/${clientId}/actions`
+        : `/api/clients/${clientId}/actions/${this.sel.action_id}`;
+      try {
+        const resp = await fetch(url, { method: this.isNew ? 'POST' : 'PUT',
+          headers: {'Content-Type': 'application/json'}, body: JSON.stringify(this.sel) });
+        if (resp.ok) {
+          this.msg = '保存しました'; this.msgT = 'success'; this.isNew = false;
+          const data = await resp.json(); this.sel = data; await this.loadActions();
+        } else { const d = await resp.json(); this.msg = d.error; this.msgT = 'error'; }
+      } catch(e) { this.msg = '通信エラー'; this.msgT = 'error'; }
+      this.saving = false;
+    },
+    async deleteAction() {
+      if (!confirm('この施策を削除しますか？')) return;
+      await fetch(`/api/clients/${clientId}/actions/${this.sel.action_id}`, { method: 'DELETE' });
+      this.sel = null; await this.loadActions();
+    }
+  };
+}
+</script>
+{% endblock %}

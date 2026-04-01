@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}ダッシュボード - GA4 レポート AI{% endblock %}
+{% block content %}
+<div class="flex items-center justify-between mb-6">
+  <h1 class="text-xl font-bold text-gray-800">顧客一覧</h1>
+  <a href="{{ url_for('views.new_client') }}"
+     class="bg-indigo-600 text-white px-4 py-2 rounded-md hover:bg-indigo-700 transition text-sm">
+    <i class="fas fa-plus mr-1"></i>新規顧客登録
+  </a>
+</div>
+
+{% if client_data %}
+<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+  {% for item in client_data %}
+  <a href="{{ url_for('views.client_monthly', client_id=item.client.client_id) }}"
+     class="bg-white rounded-lg shadow-sm border border-gray-200 p-5 hover:shadow-md transition group">
+    <div class="flex items-start justify-between">
+      <div>
+        <h2 class="font-bold text-gray-800 group-hover:text-indigo-600 transition">
+          {{ item.client.client_name }}
+        </h2>
+        <p class="text-xs text-gray-500 mt-1">
+          {% if item.client.industry %}{{ item.client.industry }}{% endif %}
+          {% if item.client.site_type %} / {{ item.client.site_type }}{% endif %}
+        </p>
+      </div>
+      <span class="text-xs bg-gray-100 text-gray-600 px-2 py-1 rounded font-mono">
+        {{ item.client.client_id }}
+      </span>
+    </div>
+
+    {% if item.latest_month %}
+    <div class="mt-4 pt-3 border-t border-gray-100">
+      <p class="text-xs text-gray-400 mb-2">最新: {{ item.latest_month }}</p>
+      <div class="flex space-x-4 text-sm">
+        {% if item.latest_sessions is not none %}
+        <div>
+          <span class="text-gray-500">セッション</span>
+          <span class="font-bold text-gray-800 ml-1">{{ "{:,}".format(item.latest_sessions) }}</span>
+        </div>
+        {% endif %}
+        {% if item.latest_cv is not none %}
+        <div>
+          <span class="text-gray-500">CV</span>
+          <span class="font-bold text-gray-800 ml-1">{{ item.latest_cv }}</span>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+    {% else %}
+    <div class="mt-4 pt-3 border-t border-gray-100">
+      <p class="text-xs text-gray-400">データなし — PDFを取り込んでください</p>
+    </div>
+    {% endif %}
+  </a>
+  {% endfor %}
+</div>
+{% else %}
+<div class="bg-white rounded-lg shadow-sm border border-gray-200 p-12 text-center">
+  <i class="fas fa-users text-4xl text-gray-300 mb-4"></i>
+  <p class="text-gray-500 mb-4">まだ顧客が登録されていません</p>
+  <a href="{{ url_for('views.new_client') }}"
+     class="inline-block bg-indigo-600 text-white px-6 py-2 rounded-md hover:bg-indigo-700 transition">
+    最初の顧客を登録する
+  </a>
+</div>
+{% endif %}
+{% endblock %}

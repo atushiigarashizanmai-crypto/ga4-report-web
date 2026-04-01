@@ -1,0 +1,235 @@
+{% extends "base.html" %}
+{% block title %}{{ '新規顧客登録' if is_new else client.client_name + ' - 設定' }}{% endblock %}
+{% block content %}
+<div x-data="setupForm()" x-init="init()">
+  <div class="flex items-center justify-between mb-6">
+    <h1 class="text-xl font-bold text-gray-800">
+      {{ '新規顧客登録' if is_new else '顧客設定' }}
+    </h1>
+    <div class="flex space-x-2">
+      <a href="{{ url_for('views.dashboard') }}"
+         class="px-4 py-2 text-sm text-gray-600 bg-white border rounded-md hover:bg-gray-50">戻る</a>
+      <button @click="save()" :disabled="saving"
+              class="px-4 py-2 text-sm text-white bg-indigo-600 rounded-md hover:bg-indigo-700 disabled:opacity-50">
+        <span x-show="!saving">保存</span>
+        <span x-show="saving"><i class="fas fa-spinner fa-spin mr-1"></i>保存中...</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- 保存結果メッセージ -->
+  <div x-show="message" x-cloak
+       :class="messageType === 'success' ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'"
+       class="rounded-md p-3 mb-4 text-sm" x-text="message"></div>
+
+  <div class="bg-white rounded-lg shadow-sm border border-gray-200 p-6 space-y-8">
+    <!-- 基本情報 -->
+    <section>
+      <h2 class="text-lg font-semibold text-gray-700 mb-4 pb-2 border-b">基本情報</h2>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-sm font-medium text-gray-600 mb-1">顧客ID</label>
+          <input x-model="form.client_id" type="text" {% if not is_new %}disabled{% endif %}
+                 class="w-full px-3 py-2 border rounded-md text-sm {% if not is_new %}bg-gray-100{% endif %}">
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-600 mb-1">顧客名 *</label>
+          <input x-model="form.client_name" type="text"
+                 class="w-full px-3 py-2 border rounded-md text-sm focus:ring-2 focus:ring-indigo-500">
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-600 mb-1">業種</label>
+          <input x-model="form.industry" type="text" placeholder="例: IT, 製造, 飲食"
+                 class="w-full px-3 py-2 border rounded-md text-sm">
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-600 mb-1">サイト種別</label>
+          <input x-model="form.site_type" type="text" placeholder="例: コーポレート, EC, メディア"
+                 class="w-full px-3 py-2 border rounded-md text-sm">
+        </div>
+        <div class="md:col-span-2">
+          <label class="block text-sm font-medium text-gray-600 mb-1">代表URL</label>
+          <input x-model="form.site_url" type="url" placeholder="https://example.com"
+                 class="w-full px-3 py-2 border rounded-md text-sm">
+        </div>
+        <div class="md:col-span-2">
+          <label class="block text-sm font-medium text-gray-600 mb-1">事業要約</label>
+          <textarea x-model="form.business_summary" rows="2" placeholder="事業内容の概要"
+                    class="w-full px-3 py-2 border rounded-md text-sm"></textarea>
+        </div>
+        <div class="md:col-span-2">
+          <label class="block text-sm font-medium text-gray-600 mb-1">主対象ユーザー</label>
+          <input x-model="form.target_users" type="text" placeholder="例: 30代女性, 中小企業経営者"
+                 class="w-full px-3 py-2 border rounded-md text-sm">
+        </div>
+      </div>
+    </section>
+
+    <!-- AI・レポート設定 -->
+    <section>
+      <h2 class="text-lg font-semibold text-gray-700 mb-4 pb-2 border-b">AI・レポート設定</h2>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-sm font-medium text-gray-600 mb-1">文体</label>
+          <input x-model="form.preferred_tone" type="text" placeholder="やさしく分かりやすい"
+                 class="w-full px-3 py-2 border rounded-md text-sm">
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-600 mb-1">提案の強さ</label>
+          <select x-model="form.proposal_strength"
+                  class="w-full px-3 py-2 border rounded-md text-sm">
+            <option value="low">弱め</option>
+            <option value="medium">標準</option>
+            <option value="high">強め</option>
+          </select>
+        </div>
+        <div class="md:col-span-2">
+          <label class="block text-sm font-medium text-gray-600 mb-1">重点ポイント</label>
+          <input x-model="form.focus_points" type="text" placeholder="特に注力する分析ポイント"
+                 class="w-full px-3 py-2 border rounded-md text-sm">
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-600 mb-1">避けたい表現</label>
+          <input x-model="form.forbidden_phrases" type="text"
+                 class="w-full px-3 py-2 border rounded-md text-sm">
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-600 mb-1">使いたい表現</label>
+          <input x-model="form.preferred_phrases" type="text"
+                 class="w-full px-3 py-2 border rounded-md text-sm">
+        </div>
+      </div>
+    </section>
+
+    <!-- KPI設定 -->
+    <section>
+      <h2 class="text-lg font-semibold text-gray-700 mb-4 pb-2 border-b">KPI設定</h2>
+      <div class="mb-4">
+        <label class="block text-sm font-medium text-gray-600 mb-2">重視KPI（複数選択可）</label>
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-2">
+          <template x-for="kpi in kpiOptions" :key="kpi">
+            <label class="flex items-center space-x-2 text-sm">
+              <input type="checkbox" :value="kpi" x-model="selectedKpis"
+                     class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500">
+              <span x-text="kpi"></span>
+            </label>
+          </template>
+        </div>
+      </div>
+      <div>
+        <label class="block text-sm font-medium text-gray-600 mb-1">最重要KPI</label>
+        <select x-model="form.primary_kpi"
+                class="w-full px-3 py-2 border rounded-md text-sm max-w-xs">
+          <option value="">選択してください</option>
+          <template x-for="kpi in selectedKpis" :key="kpi">
+            <option :value="kpi" x-text="kpi"></option>
+          </template>
+        </select>
+      </div>
+    </section>
+
+    <!-- SEO設定 -->
+    <section>
+      <h2 class="text-lg font-semibold text-gray-700 mb-4 pb-2 border-b">SEO設定</h2>
+      <div class="grid grid-cols-1 gap-4">
+        <div>
+          <label class="block text-sm font-medium text-gray-600 mb-1">重点ページ（1行1URL）</label>
+          <textarea x-model="form.important_pages" rows="3"
+                    class="w-full px-3 py-2 border rounded-md text-sm font-mono"></textarea>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-600 mb-1">ページ役割メモ（1行1件）</label>
+          <textarea x-model="form.page_roles" rows="3"
+                    class="w-full px-3 py-2 border rounded-md text-sm"></textarea>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-sm font-medium text-gray-600 mb-1">SEOで狙うキーワード</label>
+            <textarea x-model="form.seo_keywords" rows="2"
+                      class="w-full px-3 py-2 border rounded-md text-sm"></textarea>
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-gray-600 mb-1">補助キーワード</label>
+            <textarea x-model="form.seo_support_keywords" rows="2"
+                      class="w-full px-3 py-2 border rounded-md text-sm"></textarea>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-sm font-medium text-gray-600 mb-1">ライバルURL（1行1URL）</label>
+            <textarea x-model="form.competitor_urls" rows="2"
+                      class="w-full px-3 py-2 border rounded-md text-sm font-mono"></textarea>
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-gray-600 mb-1">SEO重点ページ（1行1URL）</label>
+            <textarea x-model="form.seo_focus_pages" rows="2"
+                      class="w-full px-3 py-2 border rounded-md text-sm font-mono"></textarea>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script>
+function setupForm() {
+  return {
+    form: {},
+    saving: false,
+    message: '',
+    messageType: 'success',
+    selectedKpis: [],
+    kpiOptions: [
+      'セッション', 'PV', '自然検索流入', 'CV数', 'CV率', '問い合わせ数',
+      '採用応募数', '資料請求数', '電話クリック', '見学申込', '直帰率', '平均エンゲージメント時間'
+    ],
+    isNew: {{ 'true' if is_new else 'false' }},
+
+    init() {
+      {% if client %}
+      this.form = {{ client.to_dict()|tojson }};
+      if (this.form.main_kpis) {
+        try { this.selectedKpis = JSON.parse(this.form.main_kpis); } catch(e) {
+          this.selectedKpis = this.form.main_kpis.split(',').map(s => s.trim()).filter(Boolean);
+        }
+      }
+      {% else %}
+      this.form = { client_id: '', client_name: '', proposal_strength: 'medium' };
+      {% endif %}
+    },
+
+    async save() {
+      this.saving = true;
+      this.message = '';
+      this.form.main_kpis = JSON.stringify(this.selectedKpis);
+
+      try {
+        const url = this.isNew
+          ? '/api/clients'
+          : `/api/clients/${this.form.client_id}`;
+        const method = this.isNew ? 'POST' : 'PUT';
+        const resp = await fetch(url, {
+          method, headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify(this.form),
+        });
+        const data = await resp.json();
+        if (resp.ok) {
+          this.message = '保存しました';
+          this.messageType = 'success';
+          if (this.isNew) {
+            window.location.href = `/clients/${data.client_id}/setup`;
+          }
+        } else {
+          this.message = data.error || '保存に失敗しました';
+          this.messageType = 'error';
+        }
+      } catch (e) {
+        this.message = '通信エラーが発生しました';
+        this.messageType = 'error';
+      }
+      this.saving = false;
+    }
+  };
+}
+</script>
+{% endblock %}

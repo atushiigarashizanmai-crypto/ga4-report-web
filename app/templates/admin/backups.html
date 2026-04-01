@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}バックアップ管理{% endblock %}
+{% block content %}
+<div x-data="backupsPage()" x-init="init()">
+  <div class="flex items-center justify-between mb-6">
+    <h1 class="text-xl font-bold text-gray-800">バックアップ管理</h1>
+    <div class="flex space-x-2">
+      <button @click="checkOpenai()"
+              class="px-4 py-2 text-sm border rounded-md hover:bg-gray-50">
+        <i class="fas fa-plug mr-1"></i>OpenAI接続確認
+      </button>
+      <button @click="createBackup()" :disabled="creating"
+              class="px-4 py-2 text-sm text-white bg-indigo-600 rounded-md hover:bg-indigo-700 disabled:opacity-50">
+        <i class="fas fa-download mr-1"></i>バックアップ作成
+      </button>
+    </div>
+  </div>
+
+  <div x-show="msg" class="rounded-md p-3 mb-4 text-sm"
+       :class="msgT==='success'?'bg-green-50 text-green-700':'bg-red-50 text-red-700'" x-text="msg"></div>
+
+  <div class="bg-white rounded-lg shadow-sm border p-5">
+    <table class="w-full text-sm">
+      <thead><tr class="text-left text-gray-500 border-b">
+        <th class="py-2">ファイル名</th><th class="py-2">サイズ</th><th class="py-2">作成日時</th>
+      </tr></thead>
+      <tbody>
+        <template x-for="b in backups" :key="b.filename">
+          <tr class="border-b border-gray-100">
+            <td class="py-2" x-text="b.filename"></td>
+            <td class="py-2" x-text="formatSize(b.size)"></td>
+            <td class="py-2" x-text="new Date(b.created_at).toLocaleString('ja-JP')"></td>
+          </tr>
+        </template>
+        <tr x-show="backups.length === 0"><td colspan="3" class="py-4 text-center text-gray-400">バックアップなし</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+function backupsPage() {
+  return {
+    backups: [], creating: false, msg: '', msgT: 'success',
+    async init() {
+      const resp = await fetch('/api/admin/backups');
+      if (resp.ok) this.backups = await resp.json();
+    },
+    async createBackup() {
+      this.creating = true; this.msg = '';
+      try {
+        const resp = await fetch('/api/admin/backups', { method: 'POST' });
+        const data = await resp.json();
+        if (resp.ok) { this.msg = 'バックアップ作成完了'; this.msgT = 'success'; await this.init(); }
+        else { this.msg = data.error; this.msgT = 'error'; }
+      } catch(e) { this.msg = '通信エラー'; this.msgT = 'error'; }
+      this.creating = false;
+    },
+    async checkOpenai() {
+      this.msg = '接続確認中...'; this.msgT = 'success';
+      try {
+        const resp = await fetch('/api/admin/check-openai', { method: 'POST' });
+        const data = await resp.json();
+        this.msg = data.ok ? `接続成功 (モデル: ${data.model})` : `接続失敗: ${data.reason}`;
+        this.msgT = data.ok ? 'success' : 'error';
+      } catch(e) { this.msg = '通信エラー'; this.msgT = 'error'; }
+    },
+    formatSize(bytes) {
+      if (bytes < 1024) return bytes + ' B';
+      if (bytes < 1048576) return (bytes/1024).toFixed(1) + ' KB';
+      return (bytes/1048576).toFixed(1) + ' MB';
+    }
+  };
+}
+</script>
+{% endblock %}
